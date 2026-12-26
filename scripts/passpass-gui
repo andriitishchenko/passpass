@@ -1,0 +1,4 @@
+#!/bin/bash
+# Runs passpass inside the user's graphical session: over SSH the login keychain is locked.
+# Needs passwordless sudo, so it is meant for test VMs.
+exec sudo -n launchctl asuser "$(id -u)" sudo -n -u "$(id -un)" -H /usr/local/bin/passpass "$@"
