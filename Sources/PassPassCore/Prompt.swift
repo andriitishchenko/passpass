@@ -32,7 +32,7 @@ func normalized(_ text: String) -> String {
 public enum Policy {
     /// Keychain label of our own item; prompts that mention it are never answered.
     public static let ownLabel = "passpass"
-    public static let passwordButtonTitles = ["Use Password…", "Использовать пароль…", "Використати пароль…"]
+    public static let passwordButtonTitles = ["Use Password…"]
 
     public enum Decision: Equatable, Sendable {
         case none
