@@ -4,6 +4,10 @@ A command line tool for macOS 14+ that finds the active system password dialog, 
 
 ## Installation
 
+Download the signed package from [Releases](https://github.com/andriitishchenko/passpass/releases). It installs `passpass` to `/usr/local/bin`.
+
+Or build from source:
+
 ```bash
 scripts/install.sh
 ```
