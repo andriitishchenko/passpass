@@ -1,14 +1,14 @@
 # passpass
 
-Консольная утилита для macOS 14+: находит активное системное окно ввода пароля, вводит сохранённый пароль и сообщает результат. Swift 6, без зависимостей.
+A command line tool for macOS 14+ that finds the active system password dialog, enters a saved password and reports the result. Swift 6, no dependencies.
 
-## Установка
+## Installation
 
 ```bash
 scripts/install.sh
 ```
 
-Ставит в `~/.local/bin` (другую папку можно передать аргументом).
+Installs to `~/.local/bin` (pass another folder as an argument to change it).
 
 ```bash
 passpass set
@@ -18,42 +18,42 @@ passpass set
 passpass doctor
 ```
 
-`doctor` проверит разрешение Accessibility. Его нужно дать приложению, из которого запускается `passpass` (терминал или агент).
+`doctor` checks the Accessibility permission. Grant it to the app that launches `passpass` (your terminal or agent).
 
-## Инструкция для агента
+## Instructions for agents
 
-1. Запусти в фоне команду, которая вызывает системное окно.
-2. Выполни `passpass --expect "<текст, который должен быть в окне>" --json`.
-3. Действуй по коду выхода:
+1. Run the command that triggers the system dialog in the background.
+2. Run `passpass --expect "<text that must be in the dialog>" --json`.
+3. Act on the exit code:
 
-| Код | Значение | Что делать |
+| Code | Meaning | What to do |
 |---|---|---|
-| 0 | пароль отправлен, окно закрылось | продолжать |
-| 3 | окно не появилось | проверить команду или увеличить `--wait` |
-| 4 | отказ: другой текст, несколько окон, небезопасное окно | прочитать `message`, спросить пользователя |
-| 5 | пароль отклонён | не повторять, спросить пользователя |
-| 6 / 7 | нет Accessibility / нет сохранённого пароля | попросить пользователя настроить |
-| 8 | окно не закрылось | посмотреть `passpass status` |
-| 1 / 2 | ошибка / неверные аргументы | прочитать сообщение |
+| 0 | password submitted, dialog closed | continue |
+| 3 | dialog did not appear | check the command or increase `--wait` |
+| 4 | refused: different text, several dialogs, unsafe dialog | read `message`, ask the user |
+| 5 | password rejected | do not retry, ask the user |
+| 6 / 7 | no Accessibility permission / no saved password | ask the user to set it up |
+| 8 | dialog did not close | check `passpass status` |
+| 1 / 2 | error / invalid arguments | read the message |
 
-Полезные опции: `--wait 30`, `--name vm` (другой сохранённый пароль), `--user admin` (имя в окне), `--button "Title"` (кнопка перехода от Touch ID к паролю на другом языке). `passpass status` только показывает окно. Все опции: `passpass help`.
+Useful options: `--wait 30`, `--name vm` (another saved password), `--user admin` (user name in the dialog), `--button "Title"` (the button that switches from Touch ID to password in another language). `passpass status` only shows the dialog. All options: `passpass help`.
 
-## Как это защищено
+## Security
 
-- Пароль лежит в login keychain, не принимается аргументом, не печатается и не пишется в лог.
-- Вводится только в окна процессов с подписью Apple: SecurityAgent и LocalAuthentication. Окна обычных приложений, браузера и `sudo` в терминале не поддерживаются.
-- Один запуск вводит пароль не больше одного раза.
-- Окно, запрашивающее доступ к записи самого `passpass` в keychain, не подтверждается.
-- Все попытки пишутся в `~/Library/Logs/passpass.log`.
+- The password is stored in the login keychain. It is never accepted as an argument, printed or logged.
+- It is entered only into dialogs of Apple-signed processes: SecurityAgent and LocalAuthentication. Dialogs of regular apps, browsers and `sudo` in a terminal are not supported.
+- A single run enters the password at most once.
+- A dialog that asks for access to the keychain item of `passpass` itself is never confirmed.
+- All attempts are logged to `~/Library/Logs/passpass.log`.
 
-Любой процесс с доступом к Accessibility, который может запустить `passpass`, может подтвердить системный запрос от вашего имени. `--expect` защищает от случайного окна, но не от злонамеренного процесса.
+Any process with Accessibility access that can run `passpass` can confirm a system prompt on your behalf. `--expect` protects against an unexpected dialog, but not against a malicious process.
 
-## Тесты
+## Tests
 
 ```bash
 swift test
 ```
 
-## В тестовой VM через SSH
+## In a test VM over SSH
 
-По SSH login keychain заблокирован, поэтому вместо `passpass` запускайте обёртку `/usr/local/bin/passpass-gui` (`scripts/passpass-gui`) с теми же аргументами. Ей нужны `sudo` без пароля, вход пользователя в графическую сессию и `passpass` в `/usr/local/bin`.
+The login keychain is locked over SSH, so instead of `passpass` run the wrapper `/usr/local/bin/passpass-gui` (`scripts/passpass-gui`) with the same arguments. It needs passwordless `sudo`, a user logged in to a graphical session and `passpass` in `/usr/local/bin`.
