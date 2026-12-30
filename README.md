@@ -2,9 +2,19 @@
 
 A command line tool for macOS 14+ that finds the active system password dialog, enters a saved password and reports the result. Swift 6, no dependencies.
 
+<a href="https://ko-fi.com/W3R22DEK1W?utm_source=passpass-readme"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi"></a>
+
 ## Installation
 
-Download the signed package from [Releases](https://github.com/andriitishchenko/passpass/releases). It installs `passpass` to `/usr/local/bin`.
+Download the signed package from [Releases](https://github.com/andriitishchenko/passpass/releases). It installs `passpass` to `/usr/local/bin`. Or use Homebrew:
+
+```bash
+brew tap andriitishchenko/passpass https://github.com/andriitishchenko/passpass
+```
+
+```bash
+brew install --cask passpass
+```
 
 Or build from source:
 
@@ -57,6 +67,25 @@ Any process with Accessibility access that can run `passpass` can confirm a syst
 ```bash
 swift test
 ```
+
+## Release
+
+Push a tag with the new version:
+
+```bash
+git tag v1.0.1 && git push origin v1.0.1
+```
+
+[The release workflow](.github/workflows/release.yml) builds, signs and notarizes `passpass-<version>.pkg`, puts it in Releases, and writes its version and checksum to [the Homebrew cask](Casks/passpass.rb) in `main`.
+
+It needs an environment named `release` (Settings → Environments) that takes only tags `v*` and requires your approval, with these secrets:
+
+| Secret | Value |
+|---|---|
+| `CERTIFICATES_P12` | The certificates Developer ID Application and Developer ID Installer with their keys, in one `.p12` file, as base64 |
+| `CERTIFICATES_PASSWORD` | The password of that file |
+| `ASC_KEY_P8` | The text of an App Store Connect API key (`.p8`), for notarization |
+| `ASC_KEY_ID`, `ASC_ISSUER_ID` | The identifiers of that key |
 
 ## In a test VM over SSH
 

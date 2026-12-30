@@ -1,0 +1,93 @@
+# Builds the notarized installer for a version tag and puts it in Releases. The secrets are described in README.md.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+concurrency: release
+
+jobs:
+  release:
+    runs-on: xcode-27
+    # Holds the secrets, and waits for an approval if the environment asks for one.
+    environment: release
+    timeout-minutes: 90
+    env:
+      XCODE: "27.3"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # By version: the image names a release candidate's folder differently.
+      - name: Choose Xcode
+        run: |
+          for app in /Applications/Xcode*.app; do
+            if [ "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "$XCODE" ]; then
+              echo "DEVELOPER_DIR=$app/Contents/Developer" >> "$GITHUB_ENV"
+              exit 0
+            fi
+          done
+          echo "::error::No Xcode $XCODE on this image"; ls -d /Applications/Xcode*.app; exit 1
+
+      - name: Import the certificates
+        env:
+          CERTIFICATES_P12: ${{ secrets.CERTIFICATES_P12 }}
+          CERTIFICATES_PASSWORD: ${{ secrets.CERTIFICATES_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/release.keychain-db" password=$(openssl rand -hex 24)
+          printf '%s' "$CERTIFICATES_P12" | base64 --decode > "$RUNNER_TEMP/certificates.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 7200 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/certificates.p12" -k "$keychain" -f pkcs12 -P "$CERTIFICATES_PASSWORD" \
+            -T /usr/bin/codesign -T /usr/bin/productbuild
+          rm "$RUNNER_TEMP/certificates.p12"
+          # Apple's certificate that issued them: without it they count as invalid.
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/DeveloperIDG2CA.cer" https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer
+          security import "$RUNNER_TEMP/DeveloperIDG2CA.cer" -k "$keychain" || true # The image may have it already, which is an error here.
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          for kind in Application Installer; do
+            security find-identity -v "$keychain" | grep -q "Developer ID $kind" || { echo "::error::No valid Developer ID $kind certificate in CERTIFICATES_P12"; exit 1; }
+          done
+
+      - name: Build, sign and notarize
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          NOTARY_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          export NOTARY_KEY="$RUNNER_TEMP/key.p8"
+          printf '%s\n' "$ASC_KEY_P8" > "$NOTARY_KEY"
+          unset ASC_KEY_P8
+          scripts/package.sh "${GITHUB_REF_NAME#v}"
+
+      - name: Remove the keys
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/key.p8" "$RUNNER_TEMP/certificates.p12"
+          security delete-keychain "$RUNNER_TEMP/release.keychain-db" || true
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" .build/package/passpass-*.pkg --verify-tag --generate-notes --title "passpass ${GITHUB_REF_NAME#v}"
+
+      # A commit in main: Homebrew reads the cask from there, not from the tag.
+      - name: Update the Homebrew cask
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v} cask="$RUNNER_TEMP/cask.rb"
+          file="repos/$GITHUB_REPOSITORY/contents/Casks/passpass.rb"
+          sum=$(shasum -a 256 ".build/package/passpass-$version.pkg" | cut -d ' ' -f 1)
+          blob=$(gh api "$file?ref=main" --jq .sha)
+          gh api "$file?ref=main" -H "Accept: application/vnd.github.raw+json" > "$cask"
+          sed -i '' -e "s/^  version \".*\"/  version \"$version\"/" -e "s/^  sha256 \".*\"/  sha256 \"$sum\"/" "$cask"
+          grep -qF "  version \"$version\"" "$cask" && grep -qF "  sha256 \"$sum\"" "$cask" || { echo "::error::No version or sha256 to replace in the cask"; exit 1; }
+          gh api -X PUT "$file" -f branch=main -f message="chore: Homebrew cask $version" -f sha="$blob" -f content="$(base64 -i "$cask")" --silent
